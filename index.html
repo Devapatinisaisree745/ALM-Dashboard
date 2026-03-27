@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataLens — CSV Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:       #0a0c10;
+  --bg2:      #0f1218;
+  --bg3:      #151a22;
+  --bg4:      #1c2330;
+  --border:   #242d3d;
+  --border2:  #2e3a4e;
+  --text:     #e2e8f2;
+  --muted:    #6b7a94;
+  --dim:      #3a4560;
+  --cyan:     #00d4ff;
+  --cyan-d:   #0099bb;
+  --green:    #00e5a0;
+  --green-d:  #00a870;
+  --amber:    #ffc453;
+  --amber-d:  #cc9022;
+  --red:      #ff5c5c;
+  --purple:   #c084fc;
+  --chart1:   #00d4ff;
+  --chart2:   #00e5a0;
+  --chart3:   #ffc453;
+  --chart4:   #c084fc;
+  --chart5:   #ff5c5c;
+  --chart6:   #fb923c;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Syne', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* ── Header ── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 28px; height: 54px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+  position: sticky; top: 0; z-index: 50;
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-icon {
+  width: 28px; height: 28px; border-radius: 6px;
+  background: linear-gradient(135deg, var(--cyan) 0%, var(--purple) 100%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800;
+}
+.logo-text { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.logo-text span { color: var(--cyan); }
+.header-meta { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: .04em; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.file-badge {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  padding: 4px 12px; border-radius: 20px;
+  background: var(--bg4); border: 1px solid var(--border2);
+  color: var(--cyan); display: none; align-items: center; gap: 6px;
+}
+.file-badge.show { display: flex; }
+.file-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── Upload Screen ── */
+#upload-screen {
+  min-height: calc(100vh - 54px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 40px 20px;
+}
+.upload-hero { text-align: center; margin-bottom: 40px; }
+.upload-hero h1 {
+  font-size: clamp(28px, 5vw, 52px); font-weight: 800; letter-spacing: -.03em;
+  line-height: 1.1; margin-bottom: 14px;
+}
+.upload-hero h1 em { font-style: normal; color: var(--cyan); }
+.upload-hero p { font-size: 15px; color: var(--muted); max-width: 440px; margin: 0 auto; line-height: 1.7; font-weight: 400; }
+
+.drop-zone {
+  width: min(560px, 100%);
+  border: 2px dashed var(--border2);
+  border-radius: 16px;
+  padding: 52px 32px;
+  text-align: center;
+  cursor: pointer;
+  transition: all .2s;
+  background: var(--bg2);
+  position: relative;
+}
+.drop-zone:hover, .drop-zone.drag { border-color: var(--cyan); background: rgba(0,212,255,.04); box-shadow: 0 0 40px rgba(0,212,255,.08); }
+.drop-zone input[type=file] { position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%; }
+
+.drop-icon {
+  width: 64px; height: 64px; border-radius: 16px;
+  background: var(--bg4); border: 1px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; margin: 0 auto 20px;
+}
+.drop-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.drop-sub { font-size: 13px; color: var(--muted); margin-bottom: 20px; font-weight: 400; }
+.drop-hint {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  color: var(--dim); background: var(--bg3);
+  padding: 6px 14px; border-radius: 20px; display: inline-block;
+}
+.sample-btn {
+  margin-top: 24px; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+  color: var(--muted); background: transparent; border: 1px solid var(--border);
+  padding: 8px 20px; border-radius: 8px; cursor: pointer; transition: all .15s;
+}
+.sample-btn:hover { color: var(--cyan); border-color: var(--cyan); background: rgba(0,212,255,.06); }
+
+/* ── Dashboard ── */
+#dashboard { display: none; padding: 24px 28px 60px; }
+
+/* Top bar */
+.dash-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-bottom: 24px; flex-wrap: wrap;
+}
+.dash-title { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.dash-title span { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 10px; }
+.btn-upload-new {
+  font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700;
+  padding: 8px 16px; border-radius: 8px;
+  background: var(--bg4); border: 1px solid var(--border2);
+  color: var(--text); cursor: pointer; transition: all .15s; letter-spacing: .02em;
+  position: relative;
+}
+.btn-upload-new input { position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%; }
+.btn-upload-new:hover { border-color: var(--cyan); color: var(--cyan); }
+
+/* Stats strip */
+.stats-strip {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px; margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 16px 18px;
+  transition: border-color .15s;
+}
+.stat-card:hover { border-color: var(--border2); }
+.stat-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 8px; }
+.stat-value { font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 500; line-height: 1; }
+.stat-value.cyan   { color: var(--cyan); }
+.stat-value.green  { color: var(--green); }
+.stat-value.amber  { color: var(--amber); }
+.stat-value.purple { color: var(--purple); }
+.stat-sub { font-size: 11px; color: var(--dim); margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+
+/* Grid */
+.dash-grid {
+  display: grid; grid-template-columns: repeat(12, 1fr);
+  gap: 16px; margin-bottom: 16px;
+}
+.col-4  { grid-column: span 4; }
+.col-5  { grid-column: span 5; }
+.col-6  { grid-column: span 6; }
+.col-7  { grid-column: span 7; }
+.col-8  { grid-column: span 8; }
+.col-12 { grid-column: span 12; }
+@media (max-width: 1100px) { .col-4,.col-5,.col-6,.col-7,.col-8 { grid-column: span 12; } }
+@media (max-width: 700px)  { .col-4,.col-5,.col-6,.col-7,.col-8,.col-12 { grid-column: span 12; } }
+
+/* Panels */
+.panel {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+}
+.panel-title { font-size: 13px; font-weight: 700; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+.panel-dot { width: 8px; height: 8px; border-radius: 50%; }
+.dot-cyan   { background: var(--cyan); }
+.dot-green  { background: var(--green); }
+.dot-amber  { background: var(--amber); }
+.dot-purple { background: var(--purple); }
+.dot-red    { background: var(--red); }
+.panel-meta { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); }
+.panel-body { padding: 16px 18px; }
+
+/* Column pills */
+.col-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 18px; }
+.col-pill {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border2);
+  background: var(--bg3); display: flex; align-items: center; gap: 6px;
+}
+.col-pill .type { font-size: 9px; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+.type-num  { background: rgba(0,212,255,.15); color: var(--cyan); }
+.type-str  { background: rgba(0,229,160,.15); color: var(--green); }
+.type-bool { background: rgba(255,196,83,.15); color: var(--amber); }
+.type-date { background: rgba(192,132,252,.15); color: var(--purple); }
+
+/* Numeric stats table */
+.num-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.num-table th {
+  font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 500;
+  text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
+  padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.num-table th:first-child { text-align: left; }
+.num-table td {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 400;
+  padding: 7px 10px; text-align: right; border-bottom: 1px solid rgba(36,45,61,.6);
+  color: var(--muted); white-space: nowrap;
+}
+.num-table td:first-child { text-align: left; color: var(--text); font-weight: 500; }
+.num-table tr:hover td { background: rgba(255,255,255,.02); }
+.num-table tr:last-child td { border-bottom: none; }
+
+/* Bar micro-viz */
+.mini-bar-wrap { display: flex; gap: 8px; align-items: center; }
+.mini-bar-track { flex: 1; height: 3px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+.mini-bar-fill  { height: 100%; border-radius: 2px; transition: width .4s ease; }
+
+/* Chart container */
+.chart-wrap { position: relative; }
+.chart-select {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  background: var(--bg3); border: 1px solid var(--border2); color: var(--text);
+  padding: 4px 8px; border-radius: 6px; cursor: pointer; outline: none;
+}
+.chart-select option { background: var(--bg3); }
+
+/* Frequency table */
+.freq-table { width: 100%; }
+.freq-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid rgba(36,45,61,.5); }
+.freq-row:last-child { border-bottom: none; }
+.freq-label { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; flex-shrink: 0; }
+.freq-bar-track { flex: 1; height: 4px; background: var(--bg4); border-radius: 2px; }
+.freq-bar-fill  { height: 100%; border-radius: 2px; background: var(--cyan); transition: width .5s ease; }
+.freq-count { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); flex-shrink: 0; min-width: 40px; text-align: right; }
+
+/* Missing values */
+.miss-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.miss-col { font-family: 'JetBrains Mono', monospace; font-size: 12px; min-width: 120px; }
+.miss-bar-wrap { flex: 1; }
+.miss-pct { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); min-width: 44px; text-align: right; }
+
+/* Data table */
+.table-controls { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.table-search {
+  font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  background: var(--bg3); border: 1px solid var(--border2); color: var(--text);
+  padding: 6px 12px; border-radius: 7px; outline: none; width: 200px; flex-shrink: 0;
+  transition: border-color .15s;
+}
+.table-search::placeholder { color: var(--dim); }
+.table-search:focus { border-color: var(--cyan); }
+.table-info { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin-left: auto; }
+.table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.data-table th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--bg3); padding: 9px 14px;
+  font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 500;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+  border-bottom: 1px solid var(--border); text-align: left; cursor: pointer;
+  user-select: none; white-space: nowrap;
+}
+.data-table th:hover { color: var(--cyan); }
+.data-table th .sort-arrow { margin-left: 4px; opacity: .4; }
+.data-table th.sort-asc .sort-arrow, .data-table th.sort-desc .sort-arrow { opacity: 1; color: var(--cyan); }
+.data-table td {
+  padding: 7px 14px; border-bottom: 1px solid rgba(36,45,61,.5);
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted);
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+}
+.data-table td.is-num { color: var(--cyan); text-align: right; }
+.data-table tr:hover td { background: rgba(255,255,255,.02); }
+.data-table tr:last-child td { border-bottom: none; }
+.table-footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; border-top: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+.pagination { display: flex; gap: 4px; }
+.page-btn {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border2);
+  background: var(--bg3); color: var(--muted); cursor: pointer; transition: all .12s;
+}
+.page-btn:hover, .page-btn.active { background: var(--bg4); color: var(--cyan); border-color: var(--cyan); }
+.page-btn:disabled { opacity: .3; cursor: default; }
+.rows-select {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  background: var(--bg3); border: 1px solid var(--border2); color: var(--muted);
+  padding: 4px 8px; border-radius: 5px; cursor: pointer; outline: none;
+}
+
+/* Correlation */
+.corr-cell {
+  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 500;
+  border-radius: 4px; transition: transform .1s;
+}
+.corr-cell:hover { transform: scale(1.15); z-index: 1; position: relative; }
+.corr-grid-wrap { overflow-x: auto; }
+.corr-grid { display: inline-grid; gap: 3px; }
+.corr-col-labels { display: flex; gap: 3px; margin-bottom: 3px; padding-left: 60px; }
+.corr-col-label {
+  width: 36px; font-family: 'JetBrains Mono', monospace; font-size: 8px;
+  color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.corr-row { display: flex; align-items: center; gap: 3px; }
+.corr-row-label {
+  width: 60px; font-family: 'JetBrains Mono', monospace; font-size: 9px;
+  color: var(--muted); text-align: right; padding-right: 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Distribution */
+.dist-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dist-label { font-size: 11px; color: var(--muted); }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  background: var(--bg4); border: 1px solid var(--border2); color: var(--text);
+  font-size: 13px; font-weight: 600; padding: 12px 20px; border-radius: 10px;
+  z-index: 100; transform: translateY(80px); opacity: 0;
+  transition: all .3s cubic-bezier(.34,1.56,.64,1);
+  display: flex; align-items: center; gap: 10px; max-width: 320px;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast-icon { font-size: 16px; }
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">D</div>
+    <div class="logo-text">Data<span>Lens</span></div>
+  </div>
+  <div class="header-meta" id="header-meta">CSV ANALYSIS TOOL</div>
+  <div class="header-right">
+    <div class="file-badge" id="file-badge">
+      <div class="file-badge-dot"></div>
+      <span id="file-name-badge">—</span>
+    </div>
+  </div>
+</header>
+
+<!-- ── Upload Screen ── -->
+<div id="upload-screen">
+  <div class="upload-hero">
+    <h1>Drop your CSV,<br>get <em>instant insights</em></h1>
+    <p>Upload any CSV file to explore summary stats, distributions, charts, correlations, and a full interactive data table — all in your browser.</p>
+  </div>
+  <div class="drop-zone" id="drop-zone">
+    <input type="file" id="file-input" accept=".csv">
+    <div class="drop-icon">📊</div>
+    <div class="drop-title">Drop CSV file here</div>
+    <div class="drop-sub">or click to browse your files</div>
+    <div class="drop-hint">.csv files only · parsed locally · nothing uploaded</div>
+  </div>
+  <button class="sample-btn" id="sample-btn">Try with sample data →</button>
+</div>
+
+<!-- ── Dashboard ── -->
+<div id="dashboard">
+  <div class="dash-topbar">
+    <div class="dash-title">
+      Analysis Report
+      <span id="dash-filename">—</span>
+    </div>
+    <button class="btn-upload-new">
+      <input type="file" id="file-input-2" accept=".csv">
+      ↑ Upload New File
+    </button>
+  </div>
+
+  <!-- Stats strip -->
+  <div class="stats-strip" id="stats-strip">
+    <div class="stat-card"><div class="stat-label">Rows</div><div class="stat-value cyan" id="s-rows">—</div><div class="stat-sub">data records</div></div>
+    <div class="stat-card"><div class="stat-label">Columns</div><div class="stat-value green" id="s-cols">—</div><div class="stat-sub">fields detected</div></div>
+    <div class="stat-card"><div class="stat-label">Numeric</div><div class="stat-value amber" id="s-num">—</div><div class="stat-sub">numeric cols</div></div>
+    <div class="stat-card"><div class="stat-label">Text</div><div class="stat-value purple" id="s-str">—</div><div class="stat-sub">text cols</div></div>
+    <div class="stat-card"><div class="stat-label">Missing</div><div class="stat-value" id="s-miss" style="color:var(--red)">—</div><div class="stat-sub">empty cells</div></div>
+    <div class="stat-card"><div class="stat-label">Complete</div><div class="stat-value cyan" id="s-comp">—</div><div class="stat-sub">% fill rate</div></div>
+  </div>
+
+  <!-- Row 1: columns + numeric stats -->
+  <div class="dash-grid">
+    <div class="panel col-12">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-cyan"></div>Column Schema</div>
+        <div class="panel-meta" id="schema-meta">—</div>
+      </div>
+      <div class="col-list" id="col-list"></div>
+    </div>
+  </div>
+
+  <!-- Row 2: numeric stats + bar chart -->
+  <div class="dash-grid">
+    <div class="panel col-7" id="num-panel">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-amber"></div>Numeric Summary</div>
+        <div class="panel-meta">mean · std · min · max</div>
+      </div>
+      <div class="panel-body" style="padding:0;overflow-x:auto;">
+        <table class="num-table">
+          <thead>
+            <tr>
+              <th>Column</th><th>Count</th><th>Mean</th><th>Std</th><th>Min</th><th>25%</th><th>Median</th><th>75%</th><th>Max</th><th>Distribution</th>
+            </tr>
+          </thead>
+          <tbody id="num-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel col-5">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-cyan"></div>Distribution</div>
+        <div class="dist-controls">
+          <span class="dist-label">Column:</span>
+          <select class="chart-select" id="dist-col-select"></select>
+        </div>
+      </div>
+      <div class="panel-body"><canvas id="dist-chart" height="200"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Row 3: category freq + scatter -->
+  <div class="dash-grid">
+    <div class="panel col-5" id="freq-panel">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-green"></div>Category Frequencies</div>
+        <select class="chart-select" id="freq-col-select"></select>
+      </div>
+      <div class="panel-body" id="freq-body"></div>
+    </div>
+    <div class="panel col-7">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-purple"></div>Scatter Plot</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="dist-label">X:</span><select class="chart-select" id="scatter-x"></select>
+          <span class="dist-label">Y:</span><select class="chart-select" id="scatter-y"></select>
+        </div>
+      </div>
+      <div class="panel-body"><canvas id="scatter-chart" height="220"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Row 4: missing values + correlation -->
+  <div class="dash-grid">
+    <div class="panel col-5" id="miss-panel">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-red"></div>Missing Values</div>
+        <div class="panel-meta" id="miss-meta">—</div>
+      </div>
+      <div class="panel-body" id="miss-body"></div>
+    </div>
+    <div class="panel col-7" id="corr-panel">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-amber"></div>Correlation Matrix</div>
+        <div class="panel-meta">Pearson r</div>
+      </div>
+      <div class="panel-body" id="corr-body"></div>
+    </div>
+  </div>
+
+  <!-- Row 5: data table -->
+  <div class="dash-grid">
+    <div class="panel col-12">
+      <div class="panel-head">
+        <div class="panel-title"><div class="panel-dot dot-cyan"></div>Data Table</div>
+        <div class="panel-meta" id="table-panel-meta">—</div>
+      </div>
+      <div class="table-controls">
+        <input type="text" class="table-search" id="table-search" placeholder="Search in data…">
+        <div class="table-info" id="table-info">—</div>
+      </div>
+      <div class="table-wrap"><table class="data-table" id="data-table"></table></div>
+      <div class="table-footer">
+        <select class="rows-select" id="rows-select">
+          <option value="20">20 rows</option>
+          <option value="50">50 rows</option>
+          <option value="100">100 rows</option>
+          <option value="9999">All rows</option>
+        </select>
+        <div class="pagination" id="pagination"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"><span class="toast-icon" id="toast-icon"></span><span id="toast-msg"></span></div>
+
+<script>
+/* ── State ── */
+let DS = null; // { headers, rows, types, numeric, text }
+let charts = {};
+let tablePage = 1, tableRowsPerPage = 20, tableSortCol = -1, tableSortDir = 1, tableSearch = '';
+
+/* ── CSV Parser ── */
+function parseCSV(text) {
+  text = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').trim();
+  const lines = text.split('\n');
+  const headers = splitCSVRow(lines[0]);
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const vals = splitCSVRow(lines[i]);
+    while (vals.length < headers.length) vals.push('');
+    rows.push(vals.slice(0, headers.length));
+  }
+  return { headers, rows };
+}
+
+function splitCSVRow(row) {
+  const result = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i];
+    if (c === '"') { inQ = !inQ; continue; }
+    if (c === ',' && !inQ) { result.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  result.push(cur.trim()); return result;
+}
+
+/* ── Type detection ── */
+function detectTypes(headers, rows) {
+  const types = {};
+  headers.forEach((h, ci) => {
+    const vals = rows.map(r => r[ci]).filter(v => v !== '' && v !== null && v !== undefined);
+    if (vals.length === 0) { types[h] = 'str'; return; }
+    const nums = vals.filter(v => !isNaN(+v) && v !== '');
+    if (nums.length / vals.length > 0.85) { types[h] = 'num'; return; }
+    const bools = vals.filter(v => ['true','false','yes','no','1','0'].includes(v.toLowerCase()));
+    if (bools.length / vals.length > 0.9) { types[h] = 'bool'; return; }
+    const dates = vals.filter(v => !isNaN(Date.parse(v)) && v.length > 5);
+    if (dates.length / vals.length > 0.8) { types[h] = 'date'; return; }
+    types[h] = 'str';
+  });
+  return types;
+}
+
+/* ── Stats helpers ── */
+function numVals(col) {
+  const ci = DS.headers.indexOf(col);
+  return DS.rows.map(r => parseFloat(r[ci])).filter(v => !isNaN(v));
+}
+function mean(a)   { return a.length ? a.reduce((s,v)=>s+v,0)/a.length : 0; }
+function stddev(a) {
+  if (a.length < 2) return 0;
+  const m = mean(a);
+  return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1));
+}
+function quantile(sorted, p) {
+  const idx = (sorted.length-1)*p;
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  return sorted[lo] + (sorted[hi]-sorted[lo])*(idx-lo);
+}
+function pearson(a, b) {
+  const n = a.length; if (n < 2) return 0;
+  const ma = mean(a), mb = mean(b);
+  let num=0, da=0, db=0;
+  for (let i=0;i<n;i++) { num+=(a[i]-ma)*(b[i]-mb); da+=(a[i]-ma)**2; db+=(b[i]-mb)**2; }
+  return (da*db)===0 ? 0 : num/Math.sqrt(da*db);
+}
+function fmt(n, dp=2) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  if (Math.abs(n) >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if (Math.abs(n) >= 1e3) return (n/1e3).toFixed(1)+'k';
+  return n.toFixed(dp);
+}
+
+/* ── Destroy charts ── */
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+/* ── MAIN ANALYSIS ── */
+function analyze(filename, text) {
+  const { headers, rows } = parseCSV(text);
+  if (headers.length === 0 || rows.length === 0) { showToast('❌', 'Could not parse CSV — check file format'); return; }
+
+  const types = detectTypes(headers, rows);
+  const numeric = headers.filter(h => types[h] === 'num');
+  const textCols = headers.filter(h => types[h] === 'str');
+
+  DS = { headers, rows, types, numeric, textCols };
+
+  // Header
+  document.getElementById('dash-filename').textContent = filename;
+  document.getElementById('file-name-badge').textContent = filename;
+  document.getElementById('file-badge').classList.add('show');
+
+  // Stats strip
+  const totalCells = rows.length * headers.length;
+  let missingCount = 0;
+  headers.forEach((h, ci) => rows.forEach(r => { if (!r[ci] || r[ci].trim()==='') missingCount++; }));
+  document.getElementById('s-rows').textContent = rows.length.toLocaleString();
+  document.getElementById('s-cols').textContent = headers.length;
+  document.getElementById('s-num').textContent  = numeric.length;
+  document.getElementById('s-str').textContent  = textCols.length;
+  document.getElementById('s-miss').textContent = missingCount.toLocaleString();
+  document.getElementById('s-comp').textContent = ((1 - missingCount/totalCells)*100).toFixed(1)+'%';
+
+  renderSchema();
+  renderNumericStats();
+  renderDistChart();
+  renderFreqPanel();
+  renderScatter();
+  renderMissing();
+  renderCorrelation();
+  renderTable();
+
+  document.getElementById('upload-screen').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  showToast('✓', `Loaded ${rows.length.toLocaleString()} rows × ${headers.length} cols`);
+}
+
+/* ── Schema ── */
+function renderSchema() {
+  const TYPE_LABELS = { num:'NUM', str:'TXT', bool:'BOOL', date:'DATE' };
+  document.getElementById('col-list').innerHTML = DS.headers.map(h =>
+    `<div class="col-pill">${h} <span class="type type-${DS.types[h]}">${TYPE_LABELS[DS.types[h]]||'?'}</span></div>`
+  ).join('');
+  document.getElementById('schema-meta').textContent = DS.headers.length + ' columns';
+}
+
+/* ── Numeric stats ── */
+function renderNumericStats() {
+  if (DS.numeric.length === 0) { document.getElementById('num-panel').style.display='none'; return; }
+  const tbody = document.getElementById('num-tbody');
+  const COLORS = ['#00d4ff','#00e5a0','#ffc453','#c084fc','#ff5c5c','#fb923c','#38bdf8','#a3e635'];
+  let maxRange = 0;
+  const statsArr = DS.numeric.map(col => {
+    const vals = numVals(col).sort((a,b)=>a-b);
+    const m = mean(vals), s = stddev(vals), mn = vals[0], mx = vals[vals.length-1];
+    const rng = mx - mn; if (rng > maxRange) maxRange = rng;
+    return { col, n: vals.length, m, s, mn, mx, q25: quantile(vals,.25), q50: quantile(vals,.5), q75: quantile(vals,.75), rng };
+  });
+  tbody.innerHTML = statsArr.map((st, i) => {
+    const pct = maxRange > 0 ? (st.rng/maxRange*100).toFixed(0) : 100;
+    const c = COLORS[i % COLORS.length];
+    return `<tr>
+      <td>${st.col}</td>
+      <td>${st.n.toLocaleString()}</td>
+      <td>${fmt(st.m)}</td><td>${fmt(st.s)}</td>
+      <td>${fmt(st.mn)}</td><td>${fmt(st.q25)}</td><td>${fmt(st.q50)}</td><td>${fmt(st.q75)}</td>
+      <td>${fmt(st.mx)}</td>
+      <td><div class="mini-bar-wrap"><div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%;background:${c}"></div></div></div></td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── Distribution Chart ── */
+function renderDistChart() {
+  const sel = document.getElementById('dist-col-select');
+  sel.innerHTML = DS.numeric.map(h => `<option value="${h}">${h}</option>`).join('');
+  sel.onchange = () => drawDistChart(sel.value);
+  if (DS.numeric.length) drawDistChart(DS.numeric[0]);
+}
+
+function drawDistChart(col) {
+  destroyChart('dist');
+  const vals = numVals(col).sort((a,b)=>a-b);
+  if (!vals.length) return;
+  const bins = 20, mn = vals[0], mx = vals[vals.length-1], step = (mx-mn)/bins||1;
+  const counts = Array(bins).fill(0);
+  const labels = [];
+  for (let i=0;i<bins;i++) labels.push(fmt(mn+i*step,1));
+  vals.forEach(v => { let b = Math.floor((v-mn)/step); if(b>=bins) b=bins-1; counts[b]++; });
+  const ctx = document.getElementById('dist-chart').getContext('2d');
+  charts['dist'] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets: [{ data: counts, backgroundColor: 'rgba(0,212,255,.55)', borderColor: '#00d4ff', borderWidth: 1, borderRadius: 3 }]},
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: {display:false}, tooltip: { callbacks: { title: i => `~${i[0].label}`, label: c => ` ${c.raw} records` }}},
+      scales: {
+        x: { ticks: { color: '#6b7a94', font: { family: 'JetBrains Mono', size: 9 }, maxTicksLimit: 8 }, grid: { color: 'rgba(255,255,255,.04)' }},
+        y: { ticks: { color: '#6b7a94', font: { family: 'JetBrains Mono', size: 9 } }, grid: { color: 'rgba(255,255,255,.04)' }}
+      }
+    }
+  });
+}
+
+/* ── Frequency Panel ── */
+function renderFreqPanel() {
+  const cats = DS.textCols.length ? DS.textCols : DS.headers;
+  const sel = document.getElementById('freq-col-select');
+  sel.innerHTML = cats.map(h => `<option value="${h}">${h}</option>`).join('');
+  sel.onchange = () => drawFreq(sel.value);
+  if (cats.length) drawFreq(cats[0]);
+}
+
+function drawFreq(col) {
+  const ci = DS.headers.indexOf(col);
+  const freq = {};
+  DS.rows.forEach(r => { const v = r[ci]||'(empty)'; freq[v] = (freq[v]||0)+1; });
+  const sorted = Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  const max = sorted[0]?.[1]||1;
+  document.getElementById('freq-body').innerHTML = sorted.map(([k,v]) => `
+    <div class="freq-row">
+      <div class="freq-label" title="${k}">${k||'—'}</div>
+      <div class="freq-bar-track"><div class="freq-bar-fill" style="width:${(v/max*100).toFixed(1)}%"></div></div>
+      <div class="freq-count">${v.toLocaleString()}</div>
+    </div>`).join('');
+}
+
+/* ── Scatter ── */
+function renderScatter() {
+  const sel = (id, cols) => {
+    document.getElementById(id).innerHTML = cols.map(h=>`<option value="${h}">${h}</option>`).join('');
+  };
+  sel('scatter-x', DS.numeric); sel('scatter-y', DS.numeric);
+  if (DS.numeric.length >= 2) document.getElementById('scatter-y').selectedIndex = 1;
+  const draw = () => drawScatter(document.getElementById('scatter-x').value, document.getElementById('scatter-y').value);
+  document.getElementById('scatter-x').onchange = draw;
+  document.getElementById('scatter-y').onchange = draw;
+  if (DS.numeric.length) draw();
+}
+
+function drawScatter(cx, cy) {
+  destroyChart('scatter');
+  const xi = DS.headers.indexOf(cx), yi = DS.headers.indexOf(cy);
+  const pts = DS.rows.map(r => ({ x: parseFloat(r[xi]), y: parseFloat(r[yi]) })).filter(p => !isNaN(p.x) && !isNaN(p.y));
+  const sample = pts.length > 500 ? pts.sort(()=>Math.random()-.5).slice(0,500) : pts;
+  const ctx = document.getElementById('scatter-chart').getContext('2d');
+  charts['scatter'] = new Chart(ctx, {
+    type: 'scatter',
+    data: { datasets: [{ data: sample, backgroundColor: 'rgba(192,132,252,.5)', pointRadius: 3, pointHoverRadius: 5 }]},
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend:{display:false}, tooltip:{ callbacks:{ label: c => `(${fmt(c.parsed.x)}, ${fmt(c.parsed.y)})` }}},
+      scales: {
+        x: { title:{ display:true, text:cx, color:'#6b7a94', font:{family:'JetBrains Mono',size:10}}, ticks:{color:'#6b7a94',font:{family:'JetBrains Mono',size:9}}, grid:{color:'rgba(255,255,255,.04)'}},
+        y: { title:{ display:true, text:cy, color:'#6b7a94', font:{family:'JetBrains Mono',size:10}}, ticks:{color:'#6b7a94',font:{family:'JetBrains Mono',size:9}}, grid:{color:'rgba(255,255,255,.04)'}}
+      }
+    }
+  });
+}
+
+/* ── Missing Values ── */
+function renderMissing() {
+  const missing = DS.headers.map(h => {
+    const ci = DS.headers.indexOf(h);
+    const m = DS.rows.filter(r => !r[ci] || r[ci].trim()==='').length;
+    return { h, m, pct: (m/DS.rows.length*100) };
+  }).filter(x=>x.m>0).sort((a,b)=>b.pct-a.pct);
+
+  const panel = document.getElementById('miss-panel');
+  if (!missing.length) {
+    panel.style.display = 'none';
+    // Expand corr to full width
+    document.querySelector('#corr-panel').className = 'panel col-12';
+    return;
+  }
+  document.getElementById('miss-meta').textContent = missing.length + ' cols with gaps';
+  document.getElementById('miss-body').innerHTML = missing.map(x => `
+    <div class="miss-row">
+      <div class="miss-col">${x.h}</div>
+      <div class="miss-bar-wrap"><div class="mini-bar-track" style="height:4px"><div class="mini-bar-fill" style="width:${x.pct.toFixed(1)}%;background:#ff5c5c"></div></div></div>
+      <div class="miss-pct">${x.pct.toFixed(1)}%</div>
+    </div>`).join('');
+}
+
+/* ── Correlation ── */
+function renderCorrelation() {
+  const body = document.getElementById('corr-body');
+  if (DS.numeric.length < 2) { document.getElementById('corr-panel').style.display='none'; return; }
+  const cols = DS.numeric.slice(0, 8); // cap at 8 for readability
+  const n = cols.length;
+  const matrix = Array.from({length:n}, (_,i) => Array.from({length:n}, (_,j) => pearson(numVals(cols[i]), numVals(cols[j]))));
+
+  function corrColor(r) {
+    const v = Math.abs(r);
+    if (r > 0) return `rgba(0,212,255,${v.toFixed(2)})`;
+    return `rgba(255,92,92,${v.toFixed(2)})`;
+  }
+  function textColor(r) { return Math.abs(r) > 0.4 ? '#fff' : '#6b7a94'; }
+
+  body.innerHTML = `
+    <div class="corr-grid-wrap">
+      <div class="corr-col-labels">${cols.map(c=>`<div class="corr-col-label" title="${c}">${c.slice(0,4)}</div>`).join('')}</div>
+      ${matrix.map((row,i)=>`<div class="corr-row">
+        <div class="corr-row-label" title="${cols[i]}">${cols[i].slice(0,7)}</div>
+        ${row.map((r,j)=>`<div class="corr-cell" style="background:${corrColor(r)};color:${textColor(r)}" title="${cols[i]} × ${cols[j]}: ${r.toFixed(3)}">${r.toFixed(2)}</div>`).join('')}
+      </div>`).join('')}
+    </div>`;
+}
+
+/* ── Data Table ── */
+function renderTable() {
+  tablePage = 1; tableSortCol = -1; tableSearch = '';
+  document.getElementById('table-search').value = '';
+  document.getElementById('rows-select').value = '20';
+  tableRowsPerPage = 20;
+  drawTable();
+}
+
+function drawTable() {
+  const q = tableSearch.toLowerCase();
+  let rows = DS.rows;
+  if (q) rows = rows.filter(r => r.some(c => c.toLowerCase().includes(q)));
+  if (tableSortCol >= 0) {
+    const isNum = DS.types[DS.headers[tableSortCol]] === 'num';
+    rows = [...rows].sort((a,b) => {
+      const av = isNum ? parseFloat(a[tableSortCol]) : a[tableSortCol];
+      const bv = isNum ? parseFloat(b[tableSortCol]) : b[tableSortCol];
+      return tableSortDir * (av > bv ? 1 : av < bv ? -1 : 0);
+    });
+  }
+  const total = rows.length;
+  const pages = Math.ceil(total / tableRowsPerPage);
+  const start = (tablePage-1)*tableRowsPerPage;
+  const pageRows = tableRowsPerPage >= 9999 ? rows : rows.slice(start, start+tableRowsPerPage);
+
+  const thead = `<thead><tr>${DS.headers.map((h,ci)=>{
+    const cls = tableSortCol===ci ? (tableSortDir===1?'sort-asc':'sort-desc') : '';
+    return `<th class="${cls}" onclick="sortTable(${ci})">${h} <span class="sort-arrow">${tableSortCol===ci?(tableSortDir===1?'↑':'↓'):'↕'}</span></th>`;
+  }).join('')}</tr></thead>`;
+
+  const tbody = `<tbody>${pageRows.map(r=>`<tr>${r.map((c,ci)=>{
+    const isNum = DS.types[DS.headers[ci]]==='num';
+    return `<td class="${isNum?'is-num':''}">${c||'<span style="color:var(--dim)">—</span>'}</td>`;
+  }).join('')}</tr>`).join('')}</tbody>`;
+
+  document.getElementById('data-table').innerHTML = thead + tbody;
+  document.getElementById('table-panel-meta').textContent = DS.rows.length.toLocaleString() + ' rows';
+  document.getElementById('table-info').textContent = q ? `${total.toLocaleString()} matches` : `Showing ${start+1}–${Math.min(start+tableRowsPerPage, total)} of ${total.toLocaleString()}`;
+
+  // Pagination
+  if (tableRowsPerPage < 9999 && pages > 1) {
+    let p = '';
+    p += `<button class="page-btn" onclick="goPage(${tablePage-1})" ${tablePage===1?'disabled':''}>←</button>`;
+    const range = pageRange(tablePage, pages);
+    range.forEach(pg => {
+      if (pg === '…') p += `<button class="page-btn" disabled>…</button>`;
+      else p += `<button class="page-btn ${pg===tablePage?'active':''}" onclick="goPage(${pg})">${pg}</button>`;
+    });
+    p += `<button class="page-btn" onclick="goPage(${tablePage+1})" ${tablePage===pages?'disabled':''}>→</button>`;
+    document.getElementById('pagination').innerHTML = p;
+  } else {
+    document.getElementById('pagination').innerHTML = '';
+  }
+}
+
+function pageRange(cur, total) {
+  if (total <= 7) return Array.from({length:total},(_,i)=>i+1);
+  if (cur <= 4) return [1,2,3,4,5,'…',total];
+  if (cur >= total-3) return [1,'…',total-4,total-3,total-2,total-1,total];
+  return [1,'…',cur-1,cur,cur+1,'…',total];
+}
+function goPage(p) { tablePage = Math.max(1, p); drawTable(); }
+function sortTable(ci) {
+  if (tableSortCol === ci) tableSortDir *= -1; else { tableSortCol = ci; tableSortDir = 1; }
+  tablePage = 1; drawTable();
+}
+
+document.getElementById('table-search').addEventListener('input', function() {
+  tableSearch = this.value; tablePage = 1; drawTable();
+});
+document.getElementById('rows-select').addEventListener('change', function() {
+  tableRowsPerPage = +this.value; tablePage = 1; drawTable();
+});
+
+/* ── File Upload ── */
+function handleFile(file) {
+  if (!file || !file.name.endsWith('.csv')) { showToast('❌','Please upload a .csv file'); return; }
+  const reader = new FileReader();
+  reader.onload = e => analyze(file.name, e.target.result);
+  reader.readAsText(file);
+}
+
+document.getElementById('file-input').addEventListener('change', e => handleFile(e.target.files[0]));
+document.getElementById('file-input-2').addEventListener('change', e => handleFile(e.target.files[0]));
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+
+/* ── Sample Data ── */
+document.getElementById('sample-btn').addEventListener('click', () => {
+  const sample = `Name,Age,Salary,Department,Score,YearsExp,Satisfaction
+Alice,29,78000,Engineering,88,5,4.2
+Bob,34,92000,Product,76,9,3.8
+Carol,27,65000,Design,91,3,4.7
+David,41,115000,Engineering,82,16,3.5
+Eve,38,98000,Marketing,79,12,4.1
+Frank,25,54000,Design,95,1,4.9
+Grace,31,88000,Engineering,86,7,4.3
+Hank,45,125000,Product,71,20,3.2
+Iris,28,72000,Marketing,90,4,4.5
+Jack,33,85000,Engineering,84,8,4.0
+Kate,22,48000,Design,93,1,4.8
+Leo,37,102000,Product,77,13,3.6
+Mia,30,81000,Marketing,87,6,4.1
+Noah,44,118000,Engineering,73,19,3.4
+Olivia,26,68000,Design,92,2,4.6
+Paul,39,108000,Engineering,80,14,3.9
+Quinn,23,51000,Marketing,94,1,4.7
+Rosa,36,97000,Product,78,11,3.7
+Sam,32,89000,Engineering,85,8,4.2
+Tara,28,74000,Design,89,4,4.4
+Uma,40,112000,Engineering,75,15,3.5
+Victor,35,95000,Marketing,81,10,3.8
+Wendy,24,55000,Design,96,2,4.9
+Xander,43,122000,Product,70,18,3.3
+Yara,27,69000,Engineering,91,3,4.5
+Zoe,31,84000,Marketing,86,7,4.1
+Aaron,38,105000,Engineering,79,13,3.7
+Beth,25,57000,Design,94,1,4.8
+Carl,42,119000,Product,72,17,3.3
+Dana,29,76000,Marketing,88,5,4.3`;
+  analyze('sample_employees.csv', sample);
+});
+
+/* ── Toast ── */
+function showToast(icon, msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-icon').textContent = icon;
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
